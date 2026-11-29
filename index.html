@@ -4,7 +4,6 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>多平台直播整合台</title>
-  <!-- 支援直接播放 .m3u8 串流（適用 Gosh Live 或其他第三方來源） -->
   <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -40,7 +39,6 @@
       scrollbar-color: #3a3d46 transparent;
     }
 
-    /* 膠囊式頻道按鈕 */
     .channel-pill {
       display: inline-flex;
       align-items: center;
@@ -117,7 +115,6 @@
       color: #fff;
     }
 
-    /* 右側功能按鈕 */
     .header-controls {
       display: flex;
       align-items: center;
@@ -171,10 +168,11 @@
 
     #empty-state {
       display: none;
-      color: #8b8d98;
+      color: #a1a1aa;
       text-align: center;
-      padding: 20px;
-      line-height: 1.7;
+      padding: 24px;
+      line-height: 1.8;
+      max-width: 460px;
     }
 
     #chat-section {
@@ -270,7 +268,6 @@
       font-weight: 700;
     }
 
-    /* 手機版改為上下排列 */
     @media (max-width: 768px) {
       main { flex-direction: column; }
       #player-section { height: 42vh; flex: none; }
@@ -285,13 +282,13 @@
 </head>
 <body>
 
-  <!-- 1. 上方：直播台清單與加減台控制 -->
+  <!-- 1. 上方：直播台清單與個人加減台控制 -->
   <header>
     <div id="channel-list"></div>
     <div class="header-controls">
       <button class="ctrl-btn btn-add" id="open-modal-btn">+ 加台</button>
       <button class="ctrl-btn btn-secondary" id="toggle-chat-btn" title="顯示或隱藏聊天室">聊天室</button>
-      <button class="ctrl-btn btn-secondary" id="reset-btn" title="恢復預設頻道清單">重置</button>
+      <button class="ctrl-btn btn-secondary" id="reset-btn" title="清除個人自訂紀錄，重新同步站長預設清單">重置</button>
     </div>
   </header>
 
@@ -300,9 +297,7 @@
     <section id="player-section">
       <iframe id="stream-iframe" allowfullscreen allow="autoplay; fullscreen; picture-in-picture"></iframe>
       <video id="hls-video" controls autoplay playsinline></video>
-      <div id="empty-state">
-        目前沒有直播台<br>請點擊右上角「+ 加台」新增頻道
-      </div>
+      <div id="empty-state">載入直播台清單中...</div>
     </section>
 
     <aside id="chat-section">
@@ -310,10 +305,10 @@
     </aside>
   </main>
 
-  <!-- 新增頻道彈窗 -->
+  <!-- 新增頻道彈窗（僅儲存在目前使用者的瀏覽器） -->
   <div id="modal-overlay">
     <div class="modal">
-      <h3>新增直播台</h3>
+      <h3>新增個人直播台</h3>
       <div>
         <label for="input-name">顯示名稱</label>
         <input type="text" id="input-name" placeholder="例如：GodJJ、電影台1">
@@ -334,7 +329,7 @@
       <div>
         <label for="input-id" id="id-label">頻道 ID（或直接貼上該台網址）</label>
         <input type="text" id="input-id" placeholder="例如：godjj">
-        <div class="hint" id="id-hint">可直接輸入頻道 ID，或貼上完整直播網址由系統自動解析。</div>
+        <div class="hint" id="id-hint">此新增僅會儲存在你自己的瀏覽器中，不會影響其他觀眾。</div>
       </div>
       <div class="modal-actions">
         <button class="btn-cancel" id="close-modal-btn">取消</button>
@@ -344,28 +339,11 @@
   </div>
 
   <script>
-    // ========================================================
-    // 【固定圖奇聊天室設定】
-    // 把下方引號內的 ID 改成你想要固定不變的 Twitch 頻道名稱
-    // ========================================================
-    const FIXED_CHAT_CHANNEL = 'whitewing940920';
-
-    // ========================================================
-    // 【預設直播台清單】可自由修改
-    // platform 可填：twitch, kick, angelthump, gosh, goodgame, soop, youtube, custom
-    // ========================================================
-    const DEFAULT_CHANNELS = [
-      { name: 'GodJJ', platform: 'twitch', id: 'godjj' },
-      { name: 'NL', platform: 'twitch', id: 'never_loses' },
-      { name: 'xQc', platform: 'kick', id: 'xqc' },
-      { name: 'Shroud', platform: 'twitch', id: 'shroud' },
-      { name: 'Lofi Girl', platform: 'youtube', id: 'jfKfPfyJRdk' }
-    ];
-
-    const STORAGE_KEY = 'multi_stream_hub_channels_v2';
+    const FALLBACK_CHAT_CHANNEL = 'godjj';
+    const STORAGE_KEY = 'multi_stream_hub_user_channels_v3';
     const parentDomain = window.location.hostname || 'localhost';
 
-    let channels = loadSavedChannels();
+    let channels = [];
     let currentIndex = 0;
     let hlsInstance = null;
 
@@ -376,24 +354,92 @@
     const chatIframe = document.getElementById('chat-iframe');
     const chatSection = document.getElementById('chat-section');
 
-    // 初始化固定的 Twitch 聊天室（全程不隨左側直播台變動）
-    chatIframe.src = `https://www.twitch.tv/embed/${FIXED_CHAT_CHANNEL}/chat?parent=${parentDomain}&darkpopout`;
-
-    function loadSavedChannels() {
-      try {
-        const saved = localStorage.getItem(STORAGE_KEY);
-        if (saved) return JSON.parse(saved);
-      } catch (e) {
-        console.error('讀取儲存資料失敗:', e);
+    // 讀取外部 channels.json（加上時間戳避免瀏覽器讀到舊快取）
+    async function fetchRemoteConfig() {
+      const res = await fetch(`./channels.json?t=${Date.now()}`, { cache: 'no-store' });
+      if (!res.ok) {
+        throw new Error(`無法讀取 channels.json（狀態碼 ${res.status}）`);
       }
-      return DEFAULT_CHANNELS.map(item => ({ ...item }));
+      const data = await res.json();
+
+      // 同時相容「物件格式」與「純陣列格式」
+      if (Array.isArray(data)) {
+        return { chatChannel: FALLBACK_CHAT_CHANNEL, channels: data };
+      }
+      return {
+        chatChannel: data.chatChannel || FALLBACK_CHAT_CHANNEL,
+        channels: Array.isArray(data.channels) ? data.channels : []
+      };
     }
 
-    function saveChannels() {
+    function loadUserSavedChannels() {
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (saved !== null) {
+          const parsed = JSON.parse(saved);
+          if (Array.isArray(parsed)) return parsed;
+        }
+      } catch (e) {
+        console.error('讀取本機頻道清單失敗:', e);
+      }
+      return null;
+    }
+
+    function saveUserChannels() {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(channels));
     }
 
-    // 平台圖示對照表
+    // 初始化頁面
+    async function initApp(forceReset = false) {
+      showEmptyMessage('載入直播台清單中...');
+
+      let remoteConfig = null;
+      let fetchError = null;
+
+      try {
+        remoteConfig = await fetchRemoteConfig();
+      } catch (err) {
+        fetchError = err;
+        console.error(err);
+      }
+
+      // 設定右下角固定的 Twitch 聊天室（只在首次載入或尚未載入時設定）
+      const targetChat = remoteConfig ? remoteConfig.chatChannel : FALLBACK_CHAT_CHANNEL;
+      if (!chatIframe.src || forceReset) {
+        chatIframe.src = `https://www.twitch.tv/embed/${encodeURIComponent(targetChat)}/chat?parent=${parentDomain}&darkpopout`;
+      }
+
+      // 若使用者曾自行加減台，優先讀取本機紀錄；否則直接使用最新 channels.json
+      const savedChannels = forceReset ? null : loadUserSavedChannels();
+
+      if (savedChannels !== null) {
+        channels = savedChannels;
+      } else if (remoteConfig) {
+        channels = remoteConfig.channels.map(item => ({ ...item }));
+      } else {
+        channels = [];
+      }
+
+      currentIndex = channels.length > 0 ? 0 : -1;
+      renderChannels();
+
+      if (channels.length > 0) {
+        loadStream(currentIndex);
+      } else if (fetchError) {
+        showEmptyMessage(
+          '無法載入 channels.json。<br>請確認專案根目錄已有 channels.json，且 JSON 語法（括號、引號、逗號）正確無誤。'
+        );
+      } else {
+        showEmptyMessage('目前沒有直播台<br>請點擊右上角「+ 加台」新增個人頻道');
+      }
+    }
+
+    function showEmptyMessage(htmlText) {
+      stopCurrentPlayer();
+      emptyState.innerHTML = htmlText;
+      emptyState.style.display = 'block';
+    }
+
     function createPlatformIcon(platform) {
       const icon = document.createElement('span');
       icon.className = `p-icon icon-${platform}`;
@@ -410,7 +456,6 @@
       return icon;
     }
 
-    // 自動從貼上的完整網址中擷取頻道 ID
     function parseChannelId(platform, rawInput) {
       const val = rawInput.trim();
       if (platform === 'twitch') {
@@ -432,9 +477,8 @@
       return val;
     }
 
-    // 根據平台產生播放器網址
     function getStreamTarget(channel) {
-      const id = channel.id.trim();
+      const id = String(channel.id || '').trim();
       if (id.includes('.m3u8')) {
         return { type: 'hls', url: id };
       }
@@ -475,7 +519,7 @@
       stopCurrentPlayer();
 
       if (!channels[idx]) {
-        emptyState.style.display = 'block';
+        showEmptyMessage('目前沒有直播台<br>請點擊右上角「+ 加台」新增個人頻道');
         return;
       }
       emptyState.style.display = 'none';
@@ -496,7 +540,6 @@
       }
     }
 
-    // 渲染上方直播台列表
     function renderChannels() {
       channelListEl.innerHTML = '';
       channels.forEach((ch, idx) => {
@@ -510,12 +553,12 @@
         const delBtn = document.createElement('span');
         delBtn.className = 'delete-btn';
         delBtn.textContent = '×';
-        delBtn.title = '移除此台';
+        delBtn.title = '移除此台（僅影響個人畫面）';
         delBtn.addEventListener('click', (e) => {
           e.stopPropagation();
           const wasCurrent = idx === currentIndex;
           channels.splice(idx, 1);
-          saveChannels();
+          saveUserChannels();
 
           if (channels.length === 0) {
             currentIndex = -1;
@@ -555,11 +598,11 @@
       if (p === 'gosh' || p === 'custom') {
         idLabel.textContent = '嵌入播放器網址或 .m3u8 串流連結';
         idInput.placeholder = 'https://... 或 https://.../stream.m3u8';
-        idHint.textContent = '貼上該直播平台的嵌入網址（Embed URL）或 .m3u8 播放網址。';
+        idHint.textContent = '貼上該直播平台的嵌入網址或 .m3u8 播放網址（僅儲存在你的瀏覽器）。';
       } else if (p === 'youtube') {
         idLabel.textContent = 'YouTube 直播網址或影片 ID';
         idInput.placeholder = '例如：https://www.youtube.com/watch?v=jfKfPfyJRdk';
-        idHint.textContent = '可直接貼完整 YouTube 網址，系統會自動抓取 11 碼影片 ID。';
+        idHint.textContent = '可直接貼完整 YouTube 網址，系統會自動抓取影片 ID。';
       } else if (p === 'angelthump') {
         idLabel.textContent = 'AngelThump 頻道 ID';
         idInput.placeholder = '例如：頻道英文名稱';
@@ -567,7 +610,7 @@
       } else {
         idLabel.textContent = '頻道 ID（或貼上直播網址）';
         idInput.placeholder = '例如：godjj 或 https://...';
-        idHint.textContent = '可直接輸入頻道 ID，或貼上完整直播網址由系統自動解析。';
+        idHint.textContent = '此新增僅會儲存在你自己的瀏覽器中，不會影響其他觀眾。';
       }
     }
 
@@ -604,31 +647,26 @@
       }
 
       channels.push({ name, platform, id: cleanedId });
-      saveChannels();
+      saveUserChannels();
       currentIndex = channels.length - 1;
       renderChannels();
       loadStream(currentIndex);
       closeModal();
     });
 
-    // 隱藏／顯示右側聊天室
     document.getElementById('toggle-chat-btn').addEventListener('click', () => {
       chatSection.classList.toggle('hidden');
     });
 
-    // 重置回預設清單
+    // 重置並同步最新的 channels.json
     document.getElementById('reset-btn').addEventListener('click', () => {
-      if (!confirm('確定要恢復成預設的直播台清單嗎？')) return;
-      channels = DEFAULT_CHANNELS.map(item => ({ ...item }));
-      saveChannels();
-      currentIndex = 0;
-      renderChannels();
-      loadStream(0);
+      if (!confirm('確定要清除個人加減台紀錄，並同步最新的預設直播台清單嗎？')) return;
+      localStorage.removeItem(STORAGE_KEY);
+      initApp(true);
     });
 
     // 啟動頁面
-    renderChannels();
-    loadStream(currentIndex);
+    initApp(false);
   </script>
 </body>
 </html>
