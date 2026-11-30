@@ -546,4 +546,310 @@
     }
 
     function saveUserChannels() {
-      localStorage
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(channels));
+    }
+
+    async function initApp(forceReset = false) {
+      showEmptyMessage('載入直播台清單中...');
+
+      let remoteConfig = null;
+      let fetchError = null;
+
+      try {
+        remoteConfig = await fetchRemoteConfig();
+      } catch (err) {
+        fetchError = err;
+        console.error(err);
+      }
+
+      const targetChat = remoteConfig ? remoteConfig.chatChannel : FALLBACK_CHAT_CHANNEL;
+      if (!chatIframe.src || forceReset) {
+        chatIframe.src = `https://www.twitch.tv/embed/${encodeURIComponent(targetChat)}/chat?parent=${parentDomain}&darkpopout`;
+      }
+
+      const savedChannels = forceReset ? null : loadUserSavedChannels();
+      if (savedChannels !== null) {
+        channels = savedChannels;
+      } else if (remoteConfig) {
+        channels = remoteConfig.channels.map(item => ({ ...item }));
+      } else {
+        channels = [];
+      }
+
+      currentIndex = channels.length > 0 ? 0 : -1;
+      renderChannels();
+
+      if (channels.length > 0) {
+        loadStream(currentIndex);
+        refreshAllStatuses();
+      } else if (fetchError) {
+        showEmptyMessage('無法載入 channels.json。<br>請確認專案根目錄已有 channels.json，且 JSON 格式正確。');
+      } else {
+        showEmptyMessage('目前沒有直播台<br>請點擊右上角「+ 加台」新增個人頻道');
+      }
+
+      // 每 2 分鐘自動重新偵測一次開台狀態
+      if (statusTimer) clearInterval(statusTimer);
+      statusTimer = setInterval(refreshAllStatuses, 120000);
+    }
+
+    function showEmptyMessage(htmlText) {
+      stopCurrentPlayer();
+      emptyState.innerHTML = htmlText;
+      emptyState.style.display = 'block';
+    }
+
+    function createPlatformIcon(platform) {
+      const icon = document.createElement('span');
+      icon.className = `p-icon icon-${platform}`;
+      switch (platform) {
+        case 'twitch': icon.textContent = 'T'; break;
+        case 'kick': icon.textContent = 'K'; break;
+        case 'angelthump': icon.textContent = 'A'; break;
+        case 'gosh': icon.innerHTML = '<span>G</span>'; break;
+        case 'goodgame': icon.textContent = 'GG'; break;
+        case 'soop': icon.textContent = 'S'; break;
+        case 'youtube': icon.textContent = 'YT'; break;
+        default: icon.textContent = '🔗';
+      }
+      return icon;
+    }
+
+    function parseChannelId(platform, rawInput) {
+      const val = rawInput.trim();
+      if (platform === 'twitch') {
+        const m = val.match(/twitch\.tv\/([a-zA-Z0-9_]+)/i);
+        return m ? m[1] : val;
+      }
+      if (platform === 'kick') {
+        const m = val.match(/kick\.com\/([a-zA-Z0-9_-]+)/i);
+        return m ? m[1] : val;
+      }
+      if (platform === 'angelthump') {
+        const m = val.match(/angelthump\.com\/(?:\?channel=)?([a-zA-Z0-9_-]+)/i);
+        return m ? m[1] : val;
+      }
+      if (platform === 'youtube') {
+        const m = val.match(/(?:v=|youtu\.be\/|youtube\.com\/(?:embed|live)\/)([a-zA-Z0-9_-]{11})/i);
+        return m ? m[1] : val;
+      }
+      return val;
+    }
+
+    function getStreamTarget(channel) {
+      const id = String(channel.id || '').trim();
+      if (id.includes('.m3u8')) {
+        return { type: 'hls', url: id };
+      }
+      switch (channel.platform) {
+        case 'twitch':
+          return { type: 'iframe', url: `https://player.twitch.tv/?channel=${encodeURIComponent(id)}&parent=${parentDomain}&muted=false` };
+        case 'kick':
+          return { type: 'iframe', url: `https://player.kick.com/${encodeURIComponent(id)}` };
+        case 'angelthump':
+          return { type: 'iframe', url: `https://player.angelthump.com/?channel=${encodeURIComponent(id)}` };
+        case 'goodgame':
+          return { type: 'iframe', url: `https://goodgame.ru/player?${encodeURIComponent(id)}` };
+        case 'soop':
+          return { type: 'iframe', url: `https://play.sooplive.co.kr/${encodeURIComponent(id)}/embed` };
+        case 'youtube':
+          return { type: 'iframe', url: `https://www.youtube.com/embed/${encodeURIComponent(id)}?autoplay=1` };
+        case 'gosh':
+        case 'custom':
+        default:
+          return { type: 'iframe', url: id };
+      }
+    }
+
+    function stopCurrentPlayer() {
+      if (hlsInstance) {
+        hlsInstance.destroy();
+        hlsInstance = null;
+      }
+      hlsVideo.pause();
+      hlsVideo.removeAttribute('src');
+      hlsVideo.load();
+      hlsVideo.style.display = 'none';
+      streamIframe.src = 'about:blank';
+      streamIframe.style.display = 'none';
+    }
+
+    function loadStream(idx) {
+      stopCurrentPlayer();
+
+      if (!channels[idx]) {
+        showEmptyMessage('目前沒有直播台<br>請點擊右上角「+ 加台」新增個人頻道');
+        return;
+      }
+      emptyState.style.display = 'none';
+
+      const target = getStreamTarget(channels[idx]);
+      if (target.type === 'hls') {
+        hlsVideo.style.display = 'block';
+        if (window.Hls && Hls.isSupported()) {
+          hlsInstance = new Hls();
+          hlsInstance.loadSource(target.url);
+          hlsInstance.attachMedia(hlsVideo);
+        } else if (hlsVideo.canPlayType('application/vnd.apple.mpegurl')) {
+          hlsVideo.src = target.url;
+        }
+      } else {
+        streamIframe.style.display = 'block';
+        streamIframe.src = target.url;
+      }
+    }
+
+    function renderChannels() {
+      channelListEl.innerHTML = '';
+      channels.forEach((ch, idx) => {
+        const key = getChannelKey(ch);
+        const status = statusMap[key] || 'unknown';
+
+        const pill = document.createElement('div');
+        pill.dataset.key = key;
+        let cls = 'channel-pill';
+        if (status === 'live') cls += ' status-live';
+        else if (status === 'offline') cls += ' status-offline';
+        if (idx === currentIndex) cls += ' active';
+        pill.className = cls;
+
+        const dot = document.createElement('span');
+        dot.className = 'status-dot';
+
+        const playingTag = document.createElement('span');
+        playingTag.className = 'playing-tag';
+        playingTag.textContent = '▶';
+
+        const icon = createPlatformIcon(ch.platform);
+        const nameSpan = document.createElement('span');
+        nameSpan.textContent = ch.name;
+
+        const delBtn = document.createElement('span');
+        delBtn.className = 'delete-btn';
+        delBtn.textContent = '×';
+        delBtn.title = '移除此台（僅影響個人畫面）';
+        delBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const wasCurrent = idx === currentIndex;
+          channels.splice(idx, 1);
+          saveUserChannels();
+
+          if (channels.length === 0) {
+            currentIndex = -1;
+            renderChannels();
+            loadStream(-1);
+          } else if (wasCurrent) {
+            currentIndex = Math.min(idx, channels.length - 1);
+            renderChannels();
+            loadStream(currentIndex);
+          } else {
+            if (idx < currentIndex) currentIndex--;
+            renderChannels();
+          }
+        });
+
+        pill.append(dot, playingTag, icon, nameSpan, delBtn);
+        pill.addEventListener('click', () => {
+          currentIndex = idx;
+          renderChannels();
+          loadStream(idx);
+          pill.scrollIntoView({ behavior: 'smooth', inline: 'nearest', block: 'nearest' });
+        });
+
+        channelListEl.appendChild(pill);
+      });
+    }
+
+    // ================= 彈窗與按鈕事件 =================
+    const modal = document.getElementById('modal-overlay');
+    const nameInput = document.getElementById('input-name');
+    const platformSelect = document.getElementById('input-platform');
+    const idInput = document.getElementById('input-id');
+    const idLabel = document.getElementById('id-label');
+    const idHint = document.getElementById('id-hint');
+
+    function updateInputGuide() {
+      const p = platformSelect.value;
+      if (p === 'gosh' || p === 'custom') {
+        idLabel.textContent = '嵌入播放器網址或 .m3u8 串流連結';
+        idInput.placeholder = 'https://... 或 https://.../stream.m3u8';
+        idHint.textContent = '貼上該直播平台的嵌入網址或 .m3u8 播放網址（僅儲存在你的瀏覽器）。';
+      } else if (p === 'youtube') {
+        idLabel.textContent = 'YouTube 直播網址或影片 ID';
+        idInput.placeholder = '例如：https://www.youtube.com/watch?v=jfKfPfyJRdk';
+        idHint.textContent = '可直接貼完整 YouTube 網址，系統會自動抓取影片 ID。';
+      } else if (p === 'angelthump') {
+        idLabel.textContent = 'AngelThump 頻道 ID';
+        idInput.placeholder = '例如：頻道英文名稱';
+        idHint.textContent = '輸入 AngelThump 頻道 ID，或直接貼上該台網址。';
+      } else {
+        idLabel.textContent = '頻道 ID（或貼上直播網址）';
+        idInput.placeholder = '例如：godjj 或 https://...';
+        idHint.textContent = '此新增僅會儲存在你自己的瀏覽器中，不會影響其他觀眾。';
+      }
+    }
+
+    platformSelect.addEventListener('change', updateInputGuide);
+
+    document.getElementById('open-modal-btn').addEventListener('click', () => {
+      nameInput.value = '';
+      idInput.value = '';
+      updateInputGuide();
+      modal.classList.add('show');
+      nameInput.focus();
+    });
+
+    function closeModal() {
+      modal.classList.remove('show');
+    }
+
+    document.getElementById('close-modal-btn').addEventListener('click', closeModal);
+    modal.addEventListener('click', (e) => {
+      if (e.target === modal) closeModal();
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') closeModal();
+    });
+
+    document.getElementById('save-channel-btn').addEventListener('click', () => {
+      const name = nameInput.value.trim();
+      const platform = platformSelect.value;
+      const cleanedId = parseChannelId(platform, idInput.value);
+
+      if (!name || !cleanedId) {
+        alert('請填寫「顯示名稱」與「頻道 ID／網址」！');
+        return;
+      }
+
+      const newCh = { name, platform, id: cleanedId };
+      channels.push(newCh);
+      saveUserChannels();
+      currentIndex = channels.length - 1;
+      renderChannels();
+      loadStream(currentIndex);
+      closeModal();
+
+      // 順便偵測剛新增這台的開台狀態
+      checkSingleChannelStatus(newCh).then((status) => {
+        const key = getChannelKey(newCh);
+        statusMap[key] = status;
+        updateSinglePillStatus(key, status);
+      });
+    });
+
+    refreshStatusBtn.addEventListener('click', refreshAllStatuses);
+
+    document.getElementById('toggle-chat-btn').addEventListener('click', () => {
+      chatSection.classList.toggle('hidden');
+    });
+
+    document.getElementById('reset-btn').addEventListener('click', () => {
+      if (!confirm('確定要清除個人加減台紀錄，並同步最新的預設直播台清單嗎？')) return;
+      localStorage.removeItem(STORAGE_KEY);
+      initApp(true);
+    });
+
+    initApp(false);
+  </script>
+</body>
+</html>
