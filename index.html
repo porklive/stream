@@ -39,7 +39,6 @@
       scrollbar-color: #3a3d46 transparent;
     }
 
-    /* 頻道膠囊（預設／狀態未知） */
     .channel-pill {
       display: inline-flex;
       align-items: center;
@@ -62,7 +61,6 @@
       filter: none;
     }
 
-    /* 狀態燈號小圓點 */
     .status-dot {
       width: 8px;
       height: 8px;
@@ -95,7 +93,7 @@
       background-color: #52525b;
     }
 
-    /* 【正在觀看中】亮紫發光粗框＋漸層底色＋強制全亮 */
+    /* 【正在觀看中】亮紫發光粗框＋漸層底色 */
     .channel-pill.active {
       opacity: 1 !important;
       filter: none !important;
@@ -106,7 +104,6 @@
       box-shadow: 0 0 12px rgba(168, 85, 247, 0.55);
     }
 
-    /* 正在觀看中的播放箭頭 */
     .playing-tag {
       display: none;
       font-size: 10px;
@@ -148,7 +145,6 @@
     .icon-youtube { background: #ff0000; color: #fff; font-size: 10px; }
     .icon-custom { background: #4a4e5a; color: #fff; font-size: 11px; }
 
-    /* 減台按鈕 */
     .delete-btn {
       display: inline-flex;
       align-items: center;
@@ -209,6 +205,7 @@
       display: flex;
       align-items: center;
       justify-content: center;
+      overflow: hidden;
     }
 
     #stream-iframe, #hls-video {
@@ -222,24 +219,6 @@
       background: #000;
     }
 
-    /* GOSH 若禁止第三方 iframe，提供直接前往官方頻道頁的備援連結 */
-    #gosh-open-btn {
-      display: none;
-      position: absolute;
-      z-index: 20;
-      top: 12px;
-      right: 12px;
-      padding: 9px 13px;
-      border-radius: 8px;
-      border: 1px solid #ff9b45;
-      background: rgba(25, 18, 12, 0.92);
-      color: #ffd2a6;
-      font-size: 13px;
-      font-weight: 700;
-      text-decoration: none;
-    }
-    #gosh-open-btn:hover { background: #3a2414; }
-
     #empty-state {
       display: none;
       color: #a1a1aa;
@@ -247,6 +226,46 @@
       padding: 24px;
       line-height: 1.8;
       max-width: 460px;
+    }
+
+    /* Gosh 未開台或載入失敗時的備用卡片 */
+    #gosh-offline-box {
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      background: #12141a;
+      border: 1px solid #2a2e39;
+      border-radius: 14px;
+      padding: 28px 26px;
+      max-width: 420px;
+      width: 90%;
+      gap: 12px;
+    }
+    .gosh-offline-title {
+      font-size: 18px;
+      font-weight: 700;
+      color: #f4f4f5;
+    }
+    .gosh-offline-desc {
+      font-size: 13px;
+      color: #a1a1aa;
+      line-height: 1.6;
+    }
+    .gosh-offline-link {
+      margin-top: 4px;
+      display: inline-block;
+      background: #232733;
+      color: #e4e4e7;
+      border: 1px solid #393f50;
+      padding: 8px 16px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 600;
+      text-decoration: none;
+    }
+    .gosh-offline-link:hover {
+      background: #2f3444;
     }
 
     #chat-section {
@@ -372,7 +391,13 @@
     <section id="player-section">
       <iframe id="stream-iframe" allowfullscreen allow="autoplay; fullscreen; picture-in-picture"></iframe>
       <video id="hls-video" controls autoplay playsinline></video>
-      <a id="gosh-open-btn" href="#" target="_blank" rel="noopener noreferrer">↗ 若無法播放，直接開啟 GOSH</a>
+
+      <div id="gosh-offline-box">
+        <div class="gosh-offline-title" id="gosh-offline-title">目前未開台</div>
+        <div class="gosh-offline-desc" id="gosh-offline-desc">此 Gosh Live 頻道目前未在線或暫無可用串流。</div>
+        <a id="gosh-offline-link" class="gosh-offline-link" href="#" target="_blank" rel="noopener noreferrer">前往 Gosh Live 頻道頁 ↗</a>
+      </div>
+
       <div id="empty-state">載入直播台清單中...</div>
     </section>
 
@@ -387,7 +412,7 @@
       <h3>新增個人直播台</h3>
       <div>
         <label for="input-name">顯示名稱</label>
-        <input type="text" id="input-name" placeholder="例如：GodJJ、電影台1">
+        <input type="text" id="input-name" placeholder="例如：GodJJ、金剛">
       </div>
       <div>
         <label for="input-platform">直播平台</label>
@@ -415,30 +440,36 @@
   </div>
 
   <script>
-    const FALLBACK_CHAT_CHANNEL = 'godjj';
-    const STORAGE_KEY = 'multi_stream_hub_user_channels_v3';
+    const FALLBACK_CHAT_CHANNEL = 'whitewing840920';
+    const GOSH_WORKER_URL = 'https://gosh-live-proxy.nobelchen685.workers.dev';
+    const STORAGE_KEY = 'multi_stream_hub_user_channels_v4';
     const parentDomain = window.location.hostname || 'localhost';
 
     let channels = [];
-    let statusMap = {}; // 儲存各台狀態：'live' | 'offline' | 'unknown'
+    let statusMap = {};
+    let goshCache = {};
     let currentIndex = 0;
+    let loadSeq = 0;
     let hlsInstance = null;
     let statusTimer = null;
 
     const channelListEl = document.getElementById('channel-list');
     const streamIframe = document.getElementById('stream-iframe');
     const hlsVideo = document.getElementById('hls-video');
+    const goshOfflineBox = document.getElementById('gosh-offline-box');
+    const goshOfflineTitle = document.getElementById('gosh-offline-title');
+    const goshOfflineDesc = document.getElementById('gosh-offline-desc');
+    const goshOfflineLink = document.getElementById('gosh-offline-link');
     const emptyState = document.getElementById('empty-state');
     const chatIframe = document.getElementById('chat-iframe');
     const chatSection = document.getElementById('chat-section');
-    const goshOpenBtn = document.getElementById('gosh-open-btn');
     const refreshStatusBtn = document.getElementById('refresh-status-btn');
 
     function getChannelKey(ch) {
       return `${ch.platform}:${String(ch.id || '').trim().toLowerCase()}`;
     }
 
-    async function fetchWithTimeout(url, timeoutMs = 5000) {
+    async function fetchWithTimeout(url, timeoutMs = 6000) {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), timeoutMs);
       try {
@@ -448,13 +479,37 @@
       }
     }
 
-    // 單一頻道開台狀態偵測（無法偵測時一律回傳 unknown，避免誤判離線）
+    async function fetchGoshStreamInfo(anchorId, forceFresh = false) {
+      const cleanId = parseChannelId('gosh', anchorId);
+      const cacheKey = cleanId.toLowerCase();
+      const cached = goshCache[cacheKey];
+      if (!forceFresh && cached && Date.now() - cached.fetchedAt < 45000) {
+        return cached.data;
+      }
+
+      const res = await fetchWithTimeout(`${GOSH_WORKER_URL}/?id=${encodeURIComponent(cleanId)}`, 8000);
+      if (!res.ok) throw new Error(`Worker HTTP ${res.status}`);
+      const data = await res.json();
+      goshCache[cacheKey] = { fetchedAt: Date.now(), data };
+      return data;
+    }
+
     async function checkSingleChannelStatus(ch) {
       const id = String(ch.id || '').trim();
       if (!id) return 'unknown';
 
       try {
-        // 1. Twitch：透過公開 decapi 查詢開台時間
+        if (ch.platform === 'gosh') {
+          if (id.includes('.m3u8')) {
+            const res = await fetchWithTimeout(id, 5000);
+            if (!res.ok) return 'offline';
+            const text = await res.text();
+            return text.includes('#EXTM3U') ? 'live' : 'offline';
+          }
+          const info = await fetchGoshStreamInfo(id, true);
+          return info && info.live ? 'live' : 'offline';
+        }
+
         if (ch.platform === 'twitch') {
           const res = await fetchWithTimeout(`https://decapi.me/twitch/uptime/${encodeURIComponent(id)}`, 6000);
           if (!res.ok) return 'unknown';
@@ -464,7 +519,6 @@
           return 'unknown';
         }
 
-        // 2. M3U8 串流（適用部分 Gosh Live 或自訂串流）
         if (id.includes('.m3u8')) {
           const res = await fetchWithTimeout(id, 5000);
           if (!res.ok) return 'offline';
@@ -472,7 +526,6 @@
           return text.includes('#EXTM3U') ? 'live' : 'offline';
         }
 
-        // 3. Kick：嘗試公開頻道接口（若遇 Cloudflare / CORS 阻擋則維持 unknown）
         if (ch.platform === 'kick') {
           const res = await fetchWithTimeout(`https://kick.com/api/v2/channels/${encodeURIComponent(id)}`, 5000);
           if (!res.ok) return 'unknown';
@@ -483,7 +536,6 @@
           return 'unknown';
         }
 
-        // 4. AngelThump：嘗試公開串流接口
         if (ch.platform === 'angelthump') {
           const res = await fetchWithTimeout(`https://api.angelthump.com/v3/streams?username=${encodeURIComponent(id)}`, 5000);
           if (!res.ok) return 'unknown';
@@ -500,7 +552,6 @@
       return 'unknown';
     }
 
-    // 批次偵測全部頻道狀態（不阻塞畫面播放）
     async function refreshAllStatuses() {
       if (channels.length === 0) return;
       refreshStatusBtn.classList.add('spinning');
@@ -518,7 +569,6 @@
       refreshStatusBtn.textContent = '↻ 狀態';
     }
 
-    // 即時更新單顆按鈕的開台／離線外觀，不重繪整條清單
     function updateSinglePillStatus(key, status) {
       const pills = channelListEl.querySelectorAll('.channel-pill');
       pills.forEach((pill) => {
@@ -608,7 +658,6 @@
         showEmptyMessage('目前沒有直播台<br>請點擊右上角「+ 加台」新增個人頻道');
       }
 
-      // 每 2 分鐘自動重新偵測一次開台狀態
       if (statusTimer) clearInterval(statusTimer);
       statusTimer = setInterval(refreshAllStatuses, 120000);
     }
@@ -650,10 +699,9 @@
         return m ? m[1] : val;
       }
       if (platform === 'gosh') {
-        // Gosh 公開創作者頁格式為 https://www.gosh.com/{username}
-        const m = val.match(/^https?:\/\/(?:www\.)?gosh\.com\/([^/?#]+)/i);
-        if (m) return decodeURIComponent(m[1]);
-        return val.replace(/^@/, '');
+        if (val.includes('.m3u8')) return val;
+        const m = val.match(/gosh\.com\/([a-zA-Z0-9_.-]+)/i);
+        return m ? m[1] : val;
       }
       if (platform === 'youtube') {
         const m = val.match(/(?:v=|youtu\.be\/|youtube\.com\/(?:embed|live)\/)([a-zA-Z0-9_-]{11})/i);
@@ -680,13 +728,8 @@
           return { type: 'iframe', url: `https://play.sooplive.co.kr/${encodeURIComponent(id)}/embed` };
         case 'youtube':
           return { type: 'iframe', url: `https://www.youtube.com/embed/${encodeURIComponent(id)}?autoplay=1` };
-        case 'gosh': {
-          // 接受使用者名稱或完整 Gosh 創作者頁網址，避免把純帳號名當成 GitHub Pages 相對路徑。
-          const profileUrl = /^https?:\/\//i.test(id)
-            ? id
-            : `https://gosh.com/${encodeURIComponent(id.replace(/^@/, ''))}`;
-          return { type: 'iframe', url: profileUrl };
-        }
+        case 'gosh':
+          return { type: 'gosh_worker', id };
         case 'custom':
         default:
           return { type: 'iframe', url: id };
@@ -704,39 +747,81 @@
       hlsVideo.style.display = 'none';
       streamIframe.src = 'about:blank';
       streamIframe.style.display = 'none';
-      goshOpenBtn.style.display = 'none';
-      goshOpenBtn.removeAttribute('href');
+      goshOfflineBox.style.display = 'none';
+      emptyState.style.display = 'none';
     }
 
-    function loadStream(idx) {
+    function playHlsUrl(primaryUrl, fallbackUrl = '') {
+      emptyState.style.display = 'none';
+      goshOfflineBox.style.display = 'none';
+      hlsVideo.style.display = 'block';
+
+      if (window.Hls && Hls.isSupported()) {
+        let switchedToFallback = false;
+        const hls = new Hls({ enableWorker: true, lowLatencyMode: true });
+        hlsInstance = hls;
+
+        hls.on(Hls.Events.ERROR, (event, data) => {
+          if (data.fatal && !switchedToFallback && fallbackUrl && fallbackUrl !== primaryUrl) {
+            switchedToFallback = true;
+            hls.loadSource(fallbackUrl);
+            hls.startLoad();
+          }
+        });
+
+        hls.loadSource(primaryUrl);
+        hls.attachMedia(hlsVideo);
+      } else if (hlsVideo.canPlayType('application/vnd.apple.mpegurl')) {
+        hlsVideo.src = primaryUrl;
+      }
+    }
+
+    async function loadStream(idx) {
+      const seq = ++loadSeq;
       stopCurrentPlayer();
 
       if (!channels[idx]) {
         showEmptyMessage('目前沒有直播台<br>請點擊右上角「+ 加台」新增個人頻道');
         return;
       }
-      emptyState.style.display = 'none';
 
-      const channel = channels[idx];
-      const target = getStreamTarget(channel);
-
-      // GOSH 創作者頁可直接開啟；若平台拒絕 iframe，使用者仍有官方頁面可看。
-      if (channel.platform === 'gosh' && target.type === 'iframe') {
-        goshOpenBtn.href = target.url;
-        goshOpenBtn.style.display = 'inline-flex';
-      } else {
-        goshOpenBtn.style.display = 'none';
-        goshOpenBtn.removeAttribute('href');
-      }
+      const ch = channels[idx];
+      const target = getStreamTarget(ch);
 
       if (target.type === 'hls') {
-        hlsVideo.style.display = 'block';
-        if (window.Hls && Hls.isSupported()) {
-          hlsInstance = new Hls();
-          hlsInstance.loadSource(target.url);
-          hlsInstance.attachMedia(hlsVideo);
-        } else if (hlsVideo.canPlayType('application/vnd.apple.mpegurl')) {
-          hlsVideo.src = target.url;
+        playHlsUrl(target.url);
+      } else if (target.type === 'gosh_worker') {
+        const cleanId = parseChannelId('gosh', target.id);
+        emptyState.innerHTML = `正在連線 Gosh Live（${ch.name}）串流...`;
+        emptyState.style.display = 'block';
+
+        try {
+          const info = await fetchGoshStreamInfo(cleanId, true);
+          if (seq !== loadSeq) return;
+
+          const key = getChannelKey(ch);
+          if (info && info.live && info.hls) {
+            statusMap[key] = 'live';
+            updateSinglePillStatus(key, 'live');
+            playHlsUrl(info.hls, info.proxy_hls || '');
+          } else {
+            statusMap[key] = 'offline';
+            updateSinglePillStatus(key, 'offline');
+            emptyState.style.display = 'none';
+            goshOfflineTitle.textContent = `${ch.name}（目前未開台）`;
+            goshOfflineDesc.textContent = (info && info.message)
+              ? `頻道目前未在線（${info.message}）。`
+              : '此 Gosh Live 頻道目前未開台，請稍後再試或前往官方頻道頁確認。';
+            goshOfflineLink.href = `https://gosh.com/${encodeURIComponent(cleanId)}`;
+            goshOfflineBox.style.display = 'flex';
+          }
+        } catch (err) {
+          if (seq !== loadSeq) return;
+          emptyState.style.display = 'none';
+          goshOfflineTitle.textContent = `${ch.name}（串流連線失敗）`;
+          goshOfflineDesc.textContent = '無法從轉發伺服器取得串流，請稍後重試或直接前往官方頁面觀看。';
+          goshOfflineLink.href = `https://gosh.com/${encodeURIComponent(cleanId)}`;
+          goshOfflineBox.style.display = 'flex';
         }
       } else {
         streamIframe.style.display = 'block';
@@ -816,20 +901,20 @@
     function updateInputGuide() {
       const p = platformSelect.value;
       if (p === 'gosh') {
-        idLabel.textContent = 'Gosh 使用者名稱或個人頁面網址';
-        idInput.placeholder = '例如：Show 或 https://www.gosh.com/Show';
-        idHint.textContent = '會嘗試載入 Gosh 創作者頁面；若 Gosh 不允許 iframe 嵌入，仍需透過官方網站觀看。';
+        idLabel.textContent = 'Gosh Live 頻道 ID（或網址）';
+        idInput.placeholder = '例如：KingKong_TV 或 https://gosh.com/KingKong_TV';
+        idHint.textContent = '直接輸入頻道英文 ID 或網址即可自動透過 Worker 抓流播放。';
       } else if (p === 'custom') {
         idLabel.textContent = '嵌入播放器網址或 .m3u8 串流連結';
         idInput.placeholder = 'https://... 或 https://.../stream.m3u8';
-        idHint.textContent = '貼上播放器嵌入網址或 .m3u8 播放網址（僅儲存在你的瀏覽器）。';
+        idHint.textContent = '貼上該直播平台的嵌入網址或 .m3u8 播放網址（僅儲存在你的瀏覽器）。';
       } else if (p === 'youtube') {
         idLabel.textContent = 'YouTube 直播網址或影片 ID';
         idInput.placeholder = '例如：https://www.youtube.com/watch?v=jfKfPfyJRdk';
         idHint.textContent = '可直接貼完整 YouTube 網址，系統會自動抓取影片 ID。';
       } else if (p === 'angelthump') {
         idLabel.textContent = 'AngelThump 頻道 ID';
-        idInput.placeholder = '例如：頻道英文名稱';
+        idInput.placeholder = '例如：ppkkkp';
         idHint.textContent = '輸入 AngelThump 頻道 ID，或直接貼上該台網址。';
       } else {
         idLabel.textContent = '頻道 ID（或貼上直播網址）';
@@ -878,7 +963,6 @@
       loadStream(currentIndex);
       closeModal();
 
-      // 順便偵測剛新增這台的開台狀態
       checkSingleChannelStatus(newCh).then((status) => {
         const key = getChannelKey(newCh);
         statusMap[key] = status;
