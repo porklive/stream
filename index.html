@@ -177,7 +177,7 @@
       font-weight: 600;
       cursor: pointer;
       white-space: nowrap;
-      transition: opacity 0.15s;
+      transition: all 0.15s;
     }
     .ctrl-btn:hover { opacity: 0.88; }
     .btn-add { background-color: #1fd168; color: #0b0c0e; }
@@ -185,6 +185,11 @@
       background-color: #262830;
       color: #d4d4d8;
       border: 1px solid #3a3d46;
+    }
+    .btn-secondary.active-filter {
+      background-color: #3b2667;
+      color: #f3e8ff;
+      border-color: #a855f7;
     }
     .btn-secondary.spinning {
       opacity: 0.6;
@@ -379,6 +384,7 @@
   <header>
     <div id="channel-list"></div>
     <div class="header-controls">
+      <button class="ctrl-btn btn-secondary" id="toggle-offline-btn" title="隱藏或顯示目前未開台的頻道">隱藏未開台</button>
       <button class="ctrl-btn btn-secondary" id="refresh-status-btn" title="重新偵測各台開台狀態">↻ 狀態</button>
       <button class="ctrl-btn btn-add" id="open-modal-btn">+ 加台</button>
       <button class="ctrl-btn btn-secondary" id="toggle-chat-btn" title="顯示或隱藏聊天室">聊天室</button>
@@ -452,6 +458,7 @@
     let loadSeq = 0;
     let hlsInstance = null;
     let statusTimer = null;
+    let hideOffline = false;
 
     const channelListEl = document.getElementById('channel-list');
     const streamIframe = document.getElementById('stream-iframe');
@@ -464,6 +471,7 @@
     const chatIframe = document.getElementById('chat-iframe');
     const chatSection = document.getElementById('chat-section');
     const refreshStatusBtn = document.getElementById('refresh-status-btn');
+    const toggleOfflineBtn = document.getElementById('toggle-offline-btn');
 
     function getChannelKey(ch) {
       return `${ch.platform}:${String(ch.id || '').trim().toLowerCase()}`;
@@ -583,6 +591,8 @@
           } else {
             pill.title = '點擊切換頻道';
           }
+          const isActive = pill.classList.contains('active');
+          pill.style.display = (hideOffline && status === 'offline' && !isActive) ? 'none' : '';
         }
       });
     }
@@ -834,13 +844,18 @@
       channels.forEach((ch, idx) => {
         const key = getChannelKey(ch);
         const status = statusMap[key] || 'unknown';
+        const isCurrent = idx === currentIndex;
+
+        if (hideOffline && status === 'offline' && !isCurrent) {
+          return;
+        }
 
         const pill = document.createElement('div');
         pill.dataset.key = key;
         let cls = 'channel-pill';
         if (status === 'live') cls += ' status-live';
         else if (status === 'offline') cls += ' status-offline';
-        if (idx === currentIndex) cls += ' active';
+        if (isCurrent) cls += ' active';
         pill.className = cls;
 
         const dot = document.createElement('span');
@@ -968,6 +983,13 @@
         statusMap[key] = status;
         updateSinglePillStatus(key, status);
       });
+    });
+
+    toggleOfflineBtn.addEventListener('click', () => {
+      hideOffline = !hideOffline;
+      toggleOfflineBtn.classList.toggle('active-filter', hideOffline);
+      toggleOfflineBtn.textContent = hideOffline ? '顯示未開台' : '隱藏未開台';
+      renderChannels();
     });
 
     refreshStatusBtn.addEventListener('click', refreshAllStatuses);
