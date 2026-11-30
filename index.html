@@ -222,6 +222,24 @@
       background: #000;
     }
 
+    /* GOSH 若禁止第三方 iframe，提供直接前往官方頻道頁的備援連結 */
+    #gosh-open-btn {
+      display: none;
+      position: absolute;
+      z-index: 20;
+      top: 12px;
+      right: 12px;
+      padding: 9px 13px;
+      border-radius: 8px;
+      border: 1px solid #ff9b45;
+      background: rgba(25, 18, 12, 0.92);
+      color: #ffd2a6;
+      font-size: 13px;
+      font-weight: 700;
+      text-decoration: none;
+    }
+    #gosh-open-btn:hover { background: #3a2414; }
+
     #empty-state {
       display: none;
       color: #a1a1aa;
@@ -354,6 +372,7 @@
     <section id="player-section">
       <iframe id="stream-iframe" allowfullscreen allow="autoplay; fullscreen; picture-in-picture"></iframe>
       <video id="hls-video" controls autoplay playsinline></video>
+      <a id="gosh-open-btn" href="#" target="_blank" rel="noopener noreferrer">↗ 若無法播放，直接開啟 GOSH</a>
       <div id="empty-state">載入直播台清單中...</div>
     </section>
 
@@ -412,6 +431,7 @@
     const emptyState = document.getElementById('empty-state');
     const chatIframe = document.getElementById('chat-iframe');
     const chatSection = document.getElementById('chat-section');
+    const goshOpenBtn = document.getElementById('gosh-open-btn');
     const refreshStatusBtn = document.getElementById('refresh-status-btn');
 
     function getChannelKey(ch) {
@@ -629,6 +649,12 @@
         const m = val.match(/angelthump\.com\/(?:\?channel=)?([a-zA-Z0-9_-]+)/i);
         return m ? m[1] : val;
       }
+      if (platform === 'gosh') {
+        // Gosh 公開創作者頁格式為 https://www.gosh.com/{username}
+        const m = val.match(/^https?:\/\/(?:www\.)?gosh\.com\/([^/?#]+)/i);
+        if (m) return decodeURIComponent(m[1]);
+        return val.replace(/^@/, '');
+      }
       if (platform === 'youtube') {
         const m = val.match(/(?:v=|youtu\.be\/|youtube\.com\/(?:embed|live)\/)([a-zA-Z0-9_-]{11})/i);
         return m ? m[1] : val;
@@ -654,7 +680,13 @@
           return { type: 'iframe', url: `https://play.sooplive.co.kr/${encodeURIComponent(id)}/embed` };
         case 'youtube':
           return { type: 'iframe', url: `https://www.youtube.com/embed/${encodeURIComponent(id)}?autoplay=1` };
-        case 'gosh':
+        case 'gosh': {
+          // 接受使用者名稱或完整 Gosh 創作者頁網址，避免把純帳號名當成 GitHub Pages 相對路徑。
+          const profileUrl = /^https?:\/\//i.test(id)
+            ? id
+            : `https://gosh.com/${encodeURIComponent(id.replace(/^@/, ''))}`;
+          return { type: 'iframe', url: profileUrl };
+        }
         case 'custom':
         default:
           return { type: 'iframe', url: id };
@@ -672,6 +704,8 @@
       hlsVideo.style.display = 'none';
       streamIframe.src = 'about:blank';
       streamIframe.style.display = 'none';
+      goshOpenBtn.style.display = 'none';
+      goshOpenBtn.removeAttribute('href');
     }
 
     function loadStream(idx) {
@@ -683,7 +717,18 @@
       }
       emptyState.style.display = 'none';
 
-      const target = getStreamTarget(channels[idx]);
+      const channel = channels[idx];
+      const target = getStreamTarget(channel);
+
+      // GOSH 創作者頁可直接開啟；若平台拒絕 iframe，使用者仍有官方頁面可看。
+      if (channel.platform === 'gosh' && target.type === 'iframe') {
+        goshOpenBtn.href = target.url;
+        goshOpenBtn.style.display = 'inline-flex';
+      } else {
+        goshOpenBtn.style.display = 'none';
+        goshOpenBtn.removeAttribute('href');
+      }
+
       if (target.type === 'hls') {
         hlsVideo.style.display = 'block';
         if (window.Hls && Hls.isSupported()) {
@@ -770,10 +815,14 @@
 
     function updateInputGuide() {
       const p = platformSelect.value;
-      if (p === 'gosh' || p === 'custom') {
+      if (p === 'gosh') {
+        idLabel.textContent = 'Gosh 使用者名稱或個人頁面網址';
+        idInput.placeholder = '例如：Show 或 https://www.gosh.com/Show';
+        idHint.textContent = '會嘗試載入 Gosh 創作者頁面；若 Gosh 不允許 iframe 嵌入，仍需透過官方網站觀看。';
+      } else if (p === 'custom') {
         idLabel.textContent = '嵌入播放器網址或 .m3u8 串流連結';
         idInput.placeholder = 'https://... 或 https://.../stream.m3u8';
-        idHint.textContent = '貼上該直播平台的嵌入網址或 .m3u8 播放網址（僅儲存在你的瀏覽器）。';
+        idHint.textContent = '貼上播放器嵌入網址或 .m3u8 播放網址（僅儲存在你的瀏覽器）。';
       } else if (p === 'youtube') {
         idLabel.textContent = 'YouTube 直播網址或影片 ID';
         idInput.placeholder = '例如：https://www.youtube.com/watch?v=jfKfPfyJRdk';
