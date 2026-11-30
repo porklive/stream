@@ -69,6 +69,7 @@
       display: none;
     }
 
+    /* 【有開台】發光綠點＋淡綠框 */
     .channel-pill.status-live {
       border-color: #1ea857;
       background-color: #16241d;
@@ -80,6 +81,7 @@
       box-shadow: 0 0 7px #22e574;
     }
 
+    /* 【沒開台】暗灰點＋整體變暗半透明 */
     .channel-pill.status-offline {
       opacity: 0.4;
       filter: grayscale(45%);
@@ -91,6 +93,7 @@
       background-color: #52525b;
     }
 
+    /* 【正在觀看中】亮紫發光粗框＋漸層底色 */
     .channel-pill.active {
       opacity: 1 !important;
       filter: none !important;
@@ -111,6 +114,7 @@
       display: inline-block;
     }
 
+    /* 平台小圖示 */
     .p-icon {
       display: inline-flex;
       align-items: center;
@@ -187,7 +191,7 @@
       pointer-events: none;
     }
 
-    /* ================= 2. 下方：左播放器 + 右 SKChat 風格聊天室區 ================= */
+    /* ================= 2. 下方：左播放器 + 右固定聊天室 ================= */
     main {
       flex: 1;
       display: flex;
@@ -224,6 +228,7 @@
       max-width: 460px;
     }
 
+    /* Gosh 未開台或載入失敗時的備用卡片 */
     #gosh-offline-box {
       display: none;
       flex-direction: column;
@@ -263,157 +268,22 @@
       background: #2f3444;
     }
 
-    /* SKChat 風格聊天室面板 */
     #chat-section {
-      width: 370px;
+      width: 350px;
       flex-shrink: 0;
-      border-left: 1px solid #26282e;
-      background-color: #141518;
+      border-left: 1px solid #2a2c33;
+      background-color: #18181b;
       display: flex;
       flex-direction: column;
     }
     #chat-section.hidden {
       display: none;
     }
-
-    .skchat-header {
-      height: 44px;
-      padding: 0 12px;
-      background-color: #181a1f;
-      border-bottom: 1px solid #26282e;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      flex-shrink: 0;
-    }
-
-    .skchat-switch {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      font-size: 13px;
-      font-weight: 700;
-      color: #e4e4e7;
-    }
-
-    .skchat-pill-toggle {
-      width: 42px;
-      height: 22px;
-      border-radius: 999px;
-      background: #22c55e;
-      border: none;
-      position: relative;
-      cursor: pointer;
-      transition: background 0.2s;
-    }
-    .skchat-pill-toggle::after {
-      content: "";
-      width: 16px;
-      height: 16px;
-      border-radius: 50%;
-      background: #fff;
-      position: absolute;
-      top: 3px;
-      right: 3px;
-      transition: transform 0.2s;
-    }
-    .skchat-pill-toggle.off {
-      background: #475569;
-    }
-    .skchat-pill-toggle.off::after {
-      transform: translateX(-20px);
-    }
-
-    .skchat-actions {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-    }
-    .skchat-icon-btn {
-      background: #22252c;
-      color: #cbd5e1;
-      border: 1px solid #323640;
-      border-radius: 6px;
-      padding: 4px 8px;
-      font-size: 12px;
-      cursor: pointer;
-      text-decoration: none;
-    }
-    .skchat-icon-btn:hover {
-      background: #2d313b;
-      color: #fff;
-    }
-
-    .chat-frame-wrap {
-      flex: 1;
-      min-height: 0;
-      position: relative;
-    }
     #chat-iframe {
       width: 100%;
       height: 100%;
       border: none;
       display: block;
-    }
-
-    .skchat-footer {
-      padding: 8px 10px 10px;
-      background-color: #16181d;
-      border-top: 1px solid #26282e;
-      display: flex;
-      flex-direction: column;
-      gap: 7px;
-      flex-shrink: 0;
-    }
-
-    .skchat-quick-tags {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      flex-wrap: wrap;
-    }
-    .skchat-tag-btn {
-      background: #262930;
-      color: #d4d4d8;
-      border: 1px solid #363a45;
-      border-radius: 5px;
-      padding: 3px 8px;
-      font-size: 12px;
-      cursor: pointer;
-    }
-    .skchat-tag-btn:hover {
-      background: #333842;
-      color: #fff;
-    }
-
-    .skchat-input-box {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      background: #26282e;
-      border: 1px solid #363a45;
-      border-radius: 8px;
-      padding: 6px 10px;
-    }
-    #skchat-draft-input {
-      flex: 1;
-      background: transparent;
-      border: none;
-      color: #f4f4f5;
-      font-size: 13px;
-      outline: none;
-    }
-    #skchat-copy-btn {
-      background: transparent;
-      border: none;
-      color: #94a3b8;
-      font-size: 12px;
-      cursor: pointer;
-      white-space: nowrap;
-    }
-    #skchat-copy-btn:hover {
-      color: #22e574;
     }
 
     /* ================= 新增頻道彈窗 ================= */
@@ -516,7 +386,7 @@
     </div>
   </header>
 
-  <!-- 2. 下方：左邊直播畫面 + 右邊聊天室區 -->
+  <!-- 2. 下方：左邊直播畫面 + 右邊固定圖奇聊天室 -->
   <main>
     <section id="player-section">
       <iframe id="stream-iframe" allowfullscreen allow="autoplay; fullscreen; picture-in-picture"></iframe>
@@ -532,32 +402,7 @@
     </section>
 
     <aside id="chat-section">
-      <div class="skchat-header">
-        <div class="skchat-switch">
-          <span id="chat-mode-label">Twitch</span>
-          <button type="button" class="skchat-pill-toggle" id="chat-mode-toggle" title="切換聊天室模式"></button>
-          <span>SKChat</span>
-        </div>
-        <div class="skchat-actions">
-          <a id="chat-popout-link" class="skchat-icon-btn" href="#" target="_blank" rel="noopener noreferrer" title="新視窗開啟">↗</a>
-        </div>
-      </div>
-
-      <div class="chat-frame-wrap">
-        <iframe id="chat-iframe"></iframe>
-      </div>
-
-      <div class="skchat-footer">
-        <div class="skchat-quick-tags">
-          <button type="button" class="skchat-tag-btn" data-snippet="https://">圖片網址</button>
-          <button type="button" class="skchat-tag-btn" data-snippet="https://youtu.be/">影片</button>
-          <button type="button" class="skchat-tag-btn" data-snippet="https://www.pixiv.net/artworks/">Pixiv</button>
-        </div>
-        <div class="skchat-input-box">
-          <input type="text" id="skchat-draft-input" placeholder="快速草稿／貼上連結後一鍵複製...">
-          <button type="button" id="skchat-copy-btn" title="複製草稿內容">複製</button>
-        </div>
-      </div>
+      <iframe id="chat-iframe"></iframe>
     </aside>
   </main>
 
@@ -597,8 +442,6 @@
   <script>
     const FALLBACK_CHAT_CHANNEL = 'whitewing840920';
     const GOSH_WORKER_URL = 'https://gosh-live-proxy.nobelchen685.workers.dev';
-    // 若你有可嵌入的外部聊天室網址，可填在下方引號內；留空則使用 Twitch 官方聊天室
-    const CUSTOM_CHAT_EMBED_URL = '';
     const STORAGE_KEY = 'multi_stream_hub_user_channels_v4';
     const parentDomain = window.location.hostname || 'localhost';
 
@@ -609,8 +452,6 @@
     let loadSeq = 0;
     let hlsInstance = null;
     let statusTimer = null;
-    let activeChatChannel = FALLBACK_CHAT_CHANNEL;
-    let useCustomChat = false;
 
     const channelListEl = document.getElementById('channel-list');
     const streamIframe = document.getElementById('stream-iframe');
@@ -622,51 +463,7 @@
     const emptyState = document.getElementById('empty-state');
     const chatIframe = document.getElementById('chat-iframe');
     const chatSection = document.getElementById('chat-section');
-    const chatModeToggle = document.getElementById('chat-mode-toggle');
-    const chatPopoutLink = document.getElementById('chat-popout-link');
-    const draftInput = document.getElementById('skchat-draft-input');
-    const copyBtn = document.getElementById('skchat-copy-btn');
     const refreshStatusBtn = document.getElementById('refresh-status-btn');
-
-    function applyChatSource(force = false) {
-      const twitchEmbedUrl = `https://www.twitch.tv/embed/${encodeURIComponent(activeChatChannel)}/chat?parent=${parentDomain}&darkpopout`;
-      const targetUrl = (useCustomChat && CUSTOM_CHAT_EMBED_URL) ? CUSTOM_CHAT_EMBED_URL : twitchEmbedUrl;
-      if (force || chatIframe.src !== targetUrl) {
-        chatIframe.src = targetUrl;
-      }
-      chatPopoutLink.href = targetUrl;
-      draftInput.placeholder = `傳送訊息到 ${activeChatChannel} 或貼上連結...`;
-    }
-
-    chatModeToggle.addEventListener('click', () => {
-      useCustomChat = !useCustomChat;
-      chatModeToggle.classList.toggle('off', !useCustomChat);
-      if (useCustomChat && !CUSTOM_CHAT_EMBED_URL) {
-        draftInput.placeholder = '未設定外部聊天室網址，目前仍顯示 Twitch 聊天室';
-      }
-      applyChatSource(true);
-    });
-
-    document.querySelectorAll('.skchat-tag-btn').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const snippet = btn.dataset.snippet || '';
-        draftInput.value = draftInput.value ? `${draftInput.value} ${snippet}` : snippet;
-        draftInput.focus();
-      });
-    });
-
-    copyBtn.addEventListener('click', async () => {
-      if (!draftInput.value.trim()) return;
-      try {
-        await navigator.clipboard.writeText(draftInput.value.trim());
-        const prev = copyBtn.textContent;
-        copyBtn.textContent = '已複製';
-        setTimeout(() => { copyBtn.textContent = prev; }, 1200);
-      } catch {
-        draftInput.select();
-        document.execCommand('copy');
-      }
-    });
 
     function getChannelKey(ch) {
       return `${ch.platform}:${String(ch.id || '').trim().toLowerCase()}`;
@@ -835,10 +632,10 @@
         console.error(err);
       }
 
-      activeChatChannel = remoteConfig ? remoteConfig.chatChannel : FALLBACK_CHAT_CHANNEL;
-      useCustomChat = Boolean(CUSTOM_CHAT_EMBED_URL);
-      chatModeToggle.classList.toggle('off', !useCustomChat);
-      applyChatSource(true);
+      const targetChat = remoteConfig ? remoteConfig.chatChannel : FALLBACK_CHAT_CHANNEL;
+      if (!chatIframe.src || forceReset) {
+        chatIframe.src = `https://www.twitch.tv/embed/${encodeURIComponent(targetChat)}/chat?parent=${parentDomain}&darkpopout`;
+      }
 
       const savedChannels = forceReset ? null : loadUserSavedChannels();
       if (savedChannels !== null) {
